@@ -3,7 +3,7 @@
 //! Implements bootstrap aggregating (bagging), feature bagging, majority vote
 //! prediction, and out-of-bag (OOB) error estimation using pure std.
 
-use crate::tree::{DecisionTree, Label, Sample, SplitCriterion};
+use crate::tree::{grow, DecisionTree, Label, Limits, Sample, SplitCriterion};
 
 /// A random forest classifier.
 #[derive(Debug, Clone)]
@@ -103,11 +103,14 @@ impl RandomForest {
             config.max_features.min(n_features)
         };
 
+        // No trees for data that no tree can be built from.
+        let usable = n_samples > 0 && samples.iter().all(|s| s.features.len() == n_features);
+        let n_trees = if usable { config.n_trees } else { 0 };
         let mut rng = Rng::new(config.seed);
         let mut trees = Vec::with_capacity(config.n_trees);
         let mut oob_indices = Vec::with_capacity(config.n_trees);
 
-        for _ in 0..config.n_trees {
+        for _ in 0..n_trees {
             // Bootstrap sample
             let mut bootstrap_indices = Vec::with_capacity(n_samples);
             let mut in_bag = vec![false; n_samples];
@@ -128,12 +131,19 @@ impl RandomForest {
                 .collect();
 
             // Build tree (with optional feature bagging via subsampling features)
-            let tree = if config.feature_bagging && max_features < n_features {
-                let selected_features = select_features(&mut rng, n_features, max_features);
-                let subsampled = subsample_features(&bootstrap_samples, &selected_features);
-                DecisionTree::build(&subsampled, config.criterion)
+            let features = if config.feature_bagging && max_features < n_features {
+                select_features(&mut rng, n_features, max_features)
             } else {
-                DecisionTree::build(&bootstrap_samples, config.criterion)
+                (0..n_features).collect()
+            };
+            let limits = Limits {
+                max_depth: config.max_depth,
+                min_samples_split: config.min_samples_split,
+            };
+            // Split only on the chosen columns, keeping their numbers.
+            let tree = DecisionTree {
+                root: grow(&bootstrap_samples, &features, config.criterion, limits, 0),
+                feature_names: vec![],
             };
 
             trees.push(tree);
@@ -149,7 +159,7 @@ impl RandomForest {
 
     /// Predict the label for a sample using majority vote.
     pub fn predict(&self, sample: &Sample) -> Label {
-        let mut votes = std::collections::HashMap::new();
+        let mut votes = std::collections::BTreeMap::new();
         for tree in &self.trees {
             let label = tree.predict(sample);
             *votes.entry(label).or_insert(0usize) += 1;
@@ -163,7 +173,7 @@ impl RandomForest {
 
     /// Predict with confidence (vote proportions).
     pub fn predict_with_confidence(&self, sample: &Sample) -> (Label, f64) {
-        let mut votes = std::collections::HashMap::new();
+        let mut votes = std::collections::BTreeMap::new();
         for tree in &self.trees {
             let label = tree.predict(sample);
             *votes.entry(label).or_insert(0usize) += 1;
@@ -173,7 +183,7 @@ impl RandomForest {
             .into_iter()
             .max_by_key(|&(_, count)| count)
             .unwrap_or_else(|| ("unknown".to_string(), 0));
-        (best_label, best_count as f64 / total as f64)
+        (best_label, best_count as f64 / total.max(1) as f64)
     }
 
     /// Compute the out-of-bag (OOB) error estimate.
@@ -196,7 +206,7 @@ impl RandomForest {
             }
 
             // Majority vote from OOB trees
-            let mut votes = std::collections::HashMap::new();
+            let mut votes = std::collections::BTreeMap::new();
             for tree in &oob_trees {
                 let label = tree.predict(sample);
                 *votes.entry(label).or_insert(0usize) += 1;
@@ -214,7 +224,7 @@ impl RandomForest {
         }
 
         if total == 0 {
-            0.0
+            f64::NAN
         } else {
             errors as f64 / total as f64
         }
@@ -284,18 +294,6 @@ fn select_features(rng: &mut Rng, n_features: usize, max_features: usize) -> Vec
     indices[..max_features.min(n_features)].to_vec()
 }
 
-/// Create samples with only the selected features.
-fn subsample_features(samples: &[Sample], features: &[usize]) -> Vec<Sample> {
-    samples
-        .iter()
-        .map(|s| {
-            let new_features: Vec<String> =
-                features.iter().map(|&i| s.features[i].clone()).collect();
-            Sample::new(new_features, s.label.clone())
-        })
-        .collect()
-}
-
 /// Generate a bootstrap sample (with replacement).
 pub fn bootstrap_sample(samples: &[Sample], seed: u64) -> (Vec<Sample>, Vec<usize>) {
     let mut rng = Rng::new(seed);
@@ -307,7 +305,7 @@ pub fn bootstrap_sample(samples: &[Sample], seed: u64) -> (Vec<Sample>, Vec<usiz
 
 /// Compute the bootstrap aggregation prediction for a single sample.
 pub fn bagging_predict(trees: &[DecisionTree], sample: &Sample) -> Label {
-    let mut votes = std::collections::HashMap::new();
+    let mut votes = std::collections::BTreeMap::new();
     for tree in trees {
         *votes.entry(tree.predict(sample)).or_insert(0usize) += 1;
     }
@@ -380,7 +378,7 @@ mod tests {
         };
         let forest = RandomForest::build(&data, &config);
         let oob_err = forest.oob_error(&data);
-        assert!(oob_err >= 0.0 && oob_err <= 1.0);
+        assert!((0.0..=1.0).contains(&oob_err));
     }
 
     #[test]

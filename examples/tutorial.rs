@@ -132,8 +132,8 @@ fn lesson_2_splitting_criteria() {
     println!("Lesson 2: Splitting Criteria");
     println!("-----------------------------\n");
 
-    use decision_tree_rs::gain::{self, all_information_gains, entropy, information_gain};
-    use decision_tree_rs::gini::{self, all_gini_gains, gini_gain, gini_impurity};
+    use decision_tree_rs::gain::{all_information_gains, entropy, information_gain};
+    use decision_tree_rs::gini::{all_gini_gains, gini_impurity};
     use decision_tree_rs::tree::Sample;
     use decision_tree_rs::tree::SplitCriterion;
     use decision_tree_rs::DecisionTree;

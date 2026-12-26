@@ -121,7 +121,7 @@ mod tests {
         // Gini impurity should be in [0, 1 - 1/k]
         let labels: Vec<Label> = vec!["a".into(), "b".into(), "a".into()];
         let g = gini_impurity(&labels);
-        assert!(g >= 0.0 && g <= 1.0);
+        assert!((0.0..=1.0).contains(&g));
     }
 
     #[test]

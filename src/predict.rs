@@ -127,8 +127,9 @@ pub fn accuracy(tree: &DecisionTree, test: &[Sample]) -> f64 {
 
 /// Cross-validation: k-fold accuracy estimate.
 pub fn cross_validate(samples: &[Sample], k: usize, criterion: crate::tree::SplitCriterion) -> f64 {
-    if samples.len() < k {
-        return 0.0;
+    // Fewer than two folds leaves nothing to train on.
+    if k < 2 || samples.len() < k {
+        return f64::NAN;
     }
     let fold_size = samples.len() / k;
     let mut accuracies = vec![];

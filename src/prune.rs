@@ -1,6 +1,6 @@
 //! Reduced error pruning for decision trees.
 
-use crate::tree::{DecisionTree, Label, Sample, TreeNode};
+use crate::tree::{node_majority, predict_node, route, DecisionTree, Sample, TreeNode};
 
 /// Prune a decision tree using reduced error pruning.
 ///
@@ -8,94 +8,45 @@ use crate::tree::{DecisionTree, Label, Sample, TreeNode};
 /// Returns a new pruned tree.
 pub fn reduced_error_prune(tree: &DecisionTree, validation: &[Sample]) -> DecisionTree {
     let mut root = tree.root.clone();
-    prune_node(&mut root, validation);
+    if !validation.is_empty() {
+        prune_node(&mut root, &validation.iter().collect::<Vec<_>>());
+    }
     DecisionTree {
         root,
         feature_names: tree.feature_names.clone(),
     }
 }
 
-fn prune_node(node: &mut TreeNode, validation: &[Sample]) {
-    if let TreeNode::Internal { children, .. } = node {
-        // First, recursively prune children
-        for (_, child) in children.iter_mut() {
-            prune_node(child, validation);
-        }
-
-        // Evaluate: would replacing this node with a leaf improve accuracy?
-        let current_correct = count_correct(node, validation);
-        let majority = majority_label_node(node);
-        let pruned_correct = validation.iter().filter(|s| s.label == majority).count();
-
-        if pruned_correct >= current_correct {
-            // Replace with leaf
-            let samples = count_samples(node);
-            *node = TreeNode::Leaf {
-                label: majority,
-                samples,
-            };
-        }
+/// Prune bottom-up, scoring each node on the validation samples that reach it.
+fn prune_node(node: &mut TreeNode, reaching: &[&Sample]) {
+    let routes: Vec<Option<usize>> = reaching.iter().map(|s| route(node, s)).collect();
+    let TreeNode::Internal { children, .. } = node else {
+        return;
+    };
+    for (i, (_, child)) in children.iter_mut().enumerate() {
+        let subset: Vec<&Sample> = reaching
+            .iter()
+            .zip(&routes)
+            .filter(|(_, r)| **r == Some(i))
+            .map(|(s, _)| *s)
+            .collect();
+        prune_node(child, &subset);
     }
-}
 
-/// Count correct predictions for a subtree.
-fn count_correct(node: &TreeNode, samples: &[Sample]) -> usize {
-    samples
+    let current_correct = reaching
         .iter()
         .filter(|s| predict_node(node, s) == s.label)
-        .count()
-}
+        .count();
+    let majority = node_majority(node);
+    let pruned_correct = reaching.iter().filter(|s| s.label == majority).count();
 
-/// Predict using a subtree node.
-fn predict_node(node: &TreeNode, sample: &Sample) -> Label {
-    match node {
-        TreeNode::Leaf { label, .. } => label.clone(),
-        TreeNode::Internal {
-            feature_index,
-            children,
-            ..
-        } => {
-            let value = &sample.features[*feature_index];
-            for (v, child) in children {
-                if v == value {
-                    return predict_node(child, sample);
-                }
-            }
-            children
-                .first()
-                .map(|(_, c)| predict_node(c, sample))
-                .unwrap_or_else(|| "unknown".to_string())
-        }
-    }
-}
-
-/// Get the majority label from training samples represented by a subtree.
-fn majority_label_node(node: &TreeNode) -> Label {
-    match node {
-        TreeNode::Leaf { label, .. } => label.clone(),
-        TreeNode::Internal { children: _, .. } => {
-            // Collect all leaf labels and find majority
-            let labels = collect_leaf_labels(node);
-            let mut counts = std::collections::HashMap::new();
-            for l in &labels {
-                *counts.entry(l.as_str()).or_insert(0usize) += 1;
-            }
-            counts
-                .into_iter()
-                .max_by_key(|&(_, c)| c)
-                .map(|(l, _)| l.to_string())
-                .unwrap_or_else(|| "unknown".to_string())
-        }
-    }
-}
-
-fn collect_leaf_labels(node: &TreeNode) -> Vec<Label> {
-    match node {
-        TreeNode::Leaf { label, .. } => vec![label.clone()],
-        TreeNode::Internal { children, .. } => children
-            .iter()
-            .flat_map(|(_, c)| collect_leaf_labels(c))
-            .collect(),
+    // Prune if it doesn't hurt accuracy
+    if pruned_correct >= current_correct {
+        let samples = count_samples(node);
+        *node = TreeNode::Leaf {
+            label: majority,
+            samples,
+        };
     }
 }
 
@@ -106,35 +57,11 @@ fn count_samples(node: &TreeNode) -> usize {
     }
 }
 
-/// Compute the cost-complexity pruning parameter alpha for a subtree.
-///
-/// Returns the alpha threshold at which this subtree would be pruned.
+/// Cost-complexity value of collapsing `node` into one leaf, as a share of
+/// `total_samples` per leaf removed. Infinite for a leaf. See
+/// [`crate::pruning`] for what a tree can and cannot tell about its errors.
 pub fn cost_complexity_alpha(node: &TreeNode, total_samples: usize) -> f64 {
-    let n = count_samples(node) as f64;
-    if n == 0.0 || total_samples == 0 {
-        return f64::INFINITY;
-    }
-    let leaves = count_leaves_node(node);
-    if leaves <= 1 {
-        return f64::INFINITY;
-    }
-    let leaf_error = leaf_error_rate(node);
-    let subtree_error = 0.0; // Approximation: subtree error
-    (subtree_error - leaf_error) / ((leaves - 1) as f64) * n / (total_samples as f64)
-}
-
-fn count_leaves_node(node: &TreeNode) -> usize {
-    match node {
-        TreeNode::Leaf { .. } => 1,
-        TreeNode::Internal { children, .. } => {
-            children.iter().map(|(_, c)| count_leaves_node(c)).sum()
-        }
-    }
-}
-
-fn leaf_error_rate(_node: &TreeNode) -> f64 {
-    // Simplified: assume 0 error for leaf majority
-    0.0
+    crate::pruning::effective_alpha(node, total_samples)
 }
 
 #[cfg(test)]
@@ -197,7 +124,7 @@ mod tests {
             label: "a".into(),
             samples: 5,
         };
-        assert_eq!(collect_leaf_labels(&node), vec!["a"]);
+        assert_eq!(node_majority(&node), "a");
     }
 
     #[test]
