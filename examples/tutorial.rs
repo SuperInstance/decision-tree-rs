@@ -32,25 +32,67 @@ fn lesson_1_first_tree() {
     println!("Lesson 1: Your First Decision Tree");
     println!("-----------------------------------\n");
 
-    use decision_tree_rs::{DecisionTree, tree::Sample};
     use decision_tree_rs::tree::SplitCriterion;
+    use decision_tree_rs::{tree::Sample, DecisionTree};
 
     // --- The classic "play tennis" dataset ---
     let data = vec![
-        Sample::new(vec!["sunny".into(),    "hot".into(),  "high".into()],   "no".into()),
-        Sample::new(vec!["sunny".into(),    "hot".into(),  "normal".into()], "no".into()),
-        Sample::new(vec!["overcast".into(), "hot".into(),  "high".into()],   "yes".into()),
-        Sample::new(vec!["rainy".into(),    "mild".into(), "high".into()],   "yes".into()),
-        Sample::new(vec!["rainy".into(),    "cool".into(), "normal".into()], "yes".into()),
-        Sample::new(vec!["rainy".into(),    "cool".into(), "normal".into()], "no".into()),
-        Sample::new(vec!["overcast".into(), "cool".into(), "normal".into()], "yes".into()),
-        Sample::new(vec!["sunny".into(),    "mild".into(), "high".into()],   "no".into()),
-        Sample::new(vec!["sunny".into(),    "cool".into(), "normal".into()], "yes".into()),
-        Sample::new(vec!["rainy".into(),    "mild".into(), "normal".into()], "yes".into()),
-        Sample::new(vec!["sunny".into(),    "mild".into(), "normal".into()], "yes".into()),
-        Sample::new(vec!["overcast".into(), "mild".into(), "high".into()],   "yes".into()),
-        Sample::new(vec!["overcast".into(), "hot".into(),  "normal".into()], "yes".into()),
-        Sample::new(vec!["rainy".into(),    "mild".into(), "high".into()],   "no".into()),
+        Sample::new(
+            vec!["sunny".into(), "hot".into(), "high".into()],
+            "no".into(),
+        ),
+        Sample::new(
+            vec!["sunny".into(), "hot".into(), "normal".into()],
+            "no".into(),
+        ),
+        Sample::new(
+            vec!["overcast".into(), "hot".into(), "high".into()],
+            "yes".into(),
+        ),
+        Sample::new(
+            vec!["rainy".into(), "mild".into(), "high".into()],
+            "yes".into(),
+        ),
+        Sample::new(
+            vec!["rainy".into(), "cool".into(), "normal".into()],
+            "yes".into(),
+        ),
+        Sample::new(
+            vec!["rainy".into(), "cool".into(), "normal".into()],
+            "no".into(),
+        ),
+        Sample::new(
+            vec!["overcast".into(), "cool".into(), "normal".into()],
+            "yes".into(),
+        ),
+        Sample::new(
+            vec!["sunny".into(), "mild".into(), "high".into()],
+            "no".into(),
+        ),
+        Sample::new(
+            vec!["sunny".into(), "cool".into(), "normal".into()],
+            "yes".into(),
+        ),
+        Sample::new(
+            vec!["rainy".into(), "mild".into(), "normal".into()],
+            "yes".into(),
+        ),
+        Sample::new(
+            vec!["sunny".into(), "mild".into(), "normal".into()],
+            "yes".into(),
+        ),
+        Sample::new(
+            vec!["overcast".into(), "mild".into(), "high".into()],
+            "yes".into(),
+        ),
+        Sample::new(
+            vec!["overcast".into(), "hot".into(), "normal".into()],
+            "yes".into(),
+        ),
+        Sample::new(
+            vec!["rainy".into(), "mild".into(), "high".into()],
+            "no".into(),
+        ),
     ];
 
     // Build with feature names for readable output
@@ -68,7 +110,10 @@ fn lesson_1_first_tree() {
     println!("{}", tree.display());
 
     // --- Make predictions ---
-    let test = Sample::new(vec!["overcast".into(), "hot".into(), "high".into()], "".into());
+    let test = Sample::new(
+        vec!["overcast".into(), "hot".into(), "high".into()],
+        "".into(),
+    );
     let pred = tree.predict(&test);
     println!("Prediction for (overcast, hot, high): {}", pred);
     assert_eq!(pred, "yes");
@@ -87,9 +132,9 @@ fn lesson_2_splitting_criteria() {
     println!("Lesson 2: Splitting Criteria");
     println!("-----------------------------\n");
 
+    use decision_tree_rs::gain::{self, all_information_gains, entropy, information_gain};
+    use decision_tree_rs::gini::{self, all_gini_gains, gini_gain, gini_impurity};
     use decision_tree_rs::tree::Sample;
-    use decision_tree_rs::gain::{self, entropy, information_gain, all_information_gains};
-    use decision_tree_rs::gini::{self, gini_impurity, gini_gain, all_gini_gains};
     use decision_tree_rs::tree::SplitCriterion;
     use decision_tree_rs::DecisionTree;
 
@@ -110,7 +155,11 @@ fn lesson_2_splitting_criteria() {
     println!("Entropy:");
     println!("  All same:       H = {:.4}", entropy(&all_pos));
     println!("  50/50 split:    H = {:.4}", entropy(&half_half));
-    println!("  3-way uniform:  H = {:.4} (log₂3 ≈ {:.4})", entropy(&three_way), 3.0f64.log2());
+    println!(
+        "  3-way uniform:  H = {:.4} (log₂3 ≈ {:.4})",
+        entropy(&three_way),
+        3.0f64.log2()
+    );
     assert!((entropy(&all_pos) - 0.0).abs() < 1e-10);
     assert!((entropy(&half_half) - 1.0).abs() < 1e-10);
 
@@ -124,7 +173,11 @@ fn lesson_2_splitting_criteria() {
     // Feature 0 perfectly separates pos/neg (a→pos, b→neg, c→mixed)
     let ig0 = information_gain(&data, 0);
     let ig1 = information_gain(&data, 1);
-    println!("  Best feature: {} (IG = {:.4})", if ig0 > ig1 { 0 } else { 1 }, ig0.max(ig1));
+    println!(
+        "  Best feature: {} (IG = {:.4})",
+        if ig0 > ig1 { 0 } else { 1 },
+        ig0.max(ig1)
+    );
 
     // --- Gini Impurity ---
     println!("\nGini impurity:");
@@ -145,8 +198,16 @@ fn lesson_2_splitting_criteria() {
     let tree_id3 = DecisionTree::build(&data, SplitCriterion::InformationGain);
     let tree_gini = DecisionTree::build(&data, SplitCriterion::Gini);
 
-    println!("\nID3 tree: depth={}, leaves={}", tree_id3.depth(), tree_id3.num_leaves());
-    println!("CART tree: depth={}, leaves={}", tree_gini.depth(), tree_gini.num_leaves());
+    println!(
+        "\nID3 tree: depth={}, leaves={}",
+        tree_id3.depth(),
+        tree_id3.num_leaves()
+    );
+    println!(
+        "CART tree: depth={}, leaves={}",
+        tree_gini.depth(),
+        tree_gini.num_leaves()
+    );
 
     // Both should predict correctly on training data
     for s in &data {
@@ -164,17 +225,17 @@ fn lesson_3_evaluation() {
     println!("Lesson 3: Evaluation & Metrics");
     println!("-------------------------------\n");
 
-    use decision_tree_rs::{DecisionTree, tree::Sample};
+    use decision_tree_rs::predict::{self, accuracy, evaluate, ConfusionMatrix};
     use decision_tree_rs::tree::SplitCriterion;
-    use decision_tree_rs::predict::{self, ConfusionMatrix, evaluate, accuracy};
+    use decision_tree_rs::{tree::Sample, DecisionTree};
 
     let data = vec![
-        Sample::new(vec!["low".into(),    "no".into()],  "no".into()),
-        Sample::new(vec!["low".into(),    "yes".into()], "yes".into()),
-        Sample::new(vec!["medium".into(), "no".into()],  "yes".into()),
+        Sample::new(vec!["low".into(), "no".into()], "no".into()),
+        Sample::new(vec!["low".into(), "yes".into()], "yes".into()),
+        Sample::new(vec!["medium".into(), "no".into()], "yes".into()),
         Sample::new(vec!["medium".into(), "yes".into()], "yes".into()),
-        Sample::new(vec!["high".into(),   "no".into()],  "yes".into()),
-        Sample::new(vec!["high".into(),   "yes".into()], "yes".into()),
+        Sample::new(vec!["high".into(), "no".into()], "yes".into()),
+        Sample::new(vec!["high".into(), "yes".into()], "yes".into()),
     ];
 
     let tree = DecisionTree::build_with_names(
@@ -227,10 +288,10 @@ fn lesson_4_pruning() {
     println!("Lesson 4: Pruning");
     println!("-----------------\n");
 
-    use decision_tree_rs::{DecisionTree, tree::Sample};
-    use decision_tree_rs::tree::SplitCriterion;
     use decision_tree_rs::prune::reduced_error_prune;
-    use decision_tree_rs::pruning::{cost_complexity_prune, prune_to_alpha, find_optimal_alpha};
+    use decision_tree_rs::pruning::{cost_complexity_prune, find_optimal_alpha, prune_to_alpha};
+    use decision_tree_rs::tree::SplitCriterion;
+    use decision_tree_rs::{tree::Sample, DecisionTree};
 
     // Create a dataset where some features are noisy
     let train = vec![
@@ -251,7 +312,11 @@ fn lesson_4_pruning() {
     ];
 
     let tree = DecisionTree::build(&train, SplitCriterion::Gini);
-    println!("Original tree: depth={}, leaves={}", tree.depth(), tree.num_leaves());
+    println!(
+        "Original tree: depth={}, leaves={}",
+        tree.depth(),
+        tree.num_leaves()
+    );
     println!("{}", tree.display());
 
     // --- Reduced Error Pruning ---
@@ -266,13 +331,18 @@ fn lesson_4_pruning() {
     // Still correct on validation
     for s in &validation {
         let p = rep_pruned.predict(s);
-        println!("  Predicted {} for {:?} → actual {}", p, s.features, s.label);
+        println!(
+            "  Predicted {} for {:?} → actual {}",
+            p, s.features, s.label
+        );
     }
 
     // --- Cost-Complexity Pruning ---
     let ccp_result = cost_complexity_prune(&tree);
     println!("\nCost-complexity pruning path:");
-    for (i, (alpha, leaves)) in ccp_result.alphas.iter()
+    for (i, (alpha, leaves)) in ccp_result
+        .alphas
+        .iter()
         .zip(ccp_result.leaf_counts.iter())
         .enumerate()
     {
@@ -310,14 +380,20 @@ fn lesson_5_random_forest() {
     println!("------------------------\n");
 
     use decision_tree_rs::random_forest::{
-        RandomForest, RandomForestConfig, bootstrap_sample, bagging_predict,
+        bagging_predict, bootstrap_sample, RandomForest, RandomForestConfig,
     };
     use decision_tree_rs::tree::Sample;
 
     // Create a larger dataset
     let mut data = Vec::new();
     for i in 0..60 {
-        let x = if i % 3 == 0 { "a" } else if i % 3 == 1 { "b" } else { "c" };
+        let x = if i % 3 == 0 {
+            "a"
+        } else if i % 3 == 1 {
+            "b"
+        } else {
+            "c"
+        };
         let y = if i % 2 == 0 { "hot" } else { "cold" };
         let label = if i % 3 == 0 { "positive" } else { "negative" };
         data.push(Sample::new(vec![x.into(), y.into()], label.into()));
@@ -368,7 +444,10 @@ fn lesson_5_random_forest() {
     // --- Bootstrap sampling ---
     let (bootstrap, indices) = bootstrap_sample(&data, 123);
     println!("\nBootstrap sample (seed=123): {} samples", bootstrap.len());
-    println!("  Sampled indices (first 10): {:?}", &indices[..10.min(indices.len())]);
+    println!(
+        "  Sampled indices (first 10): {:?}",
+        &indices[..10.min(indices.len())]
+    );
 
     // --- Manual bagging ---
     let bag_pred = bagging_predict(&forest.trees, &test);
@@ -393,25 +472,37 @@ fn lesson_6_cv_and_importance() {
     println!("Lesson 6: Cross-Validation & Feature Importance");
     println!("------------------------------------------------\n");
 
-    use decision_tree_rs::{DecisionTree, tree::Sample};
-    use decision_tree_rs::tree::SplitCriterion;
-    use decision_tree_rs::predict::{cross_validate, accuracy, evaluate};
+    use decision_tree_rs::predict::{accuracy, cross_validate, evaluate};
     use decision_tree_rs::random_forest::{RandomForest, RandomForestConfig};
+    use decision_tree_rs::tree::SplitCriterion;
+    use decision_tree_rs::{tree::Sample, DecisionTree};
 
     // --- A more realistic dataset with multiple features ---
     let mut data = Vec::new();
     // Pattern: "young" + "low" → "no", "old" + "high" → "yes"
     for _ in 0..15 {
-        data.push(Sample::new(vec!["young".into(), "low".into(),   "no".into()],  "no".into()));
+        data.push(Sample::new(
+            vec!["young".into(), "low".into(), "no".into()],
+            "no".into(),
+        ));
     }
     for _ in 0..15 {
-        data.push(Sample::new(vec!["old".into(),   "high".into(),  "yes".into()], "yes".into()));
+        data.push(Sample::new(
+            vec!["old".into(), "high".into(), "yes".into()],
+            "yes".into(),
+        ));
     }
     for _ in 0..10 {
-        data.push(Sample::new(vec!["young".into(), "high".into(),  "yes".into()], "yes".into()));
+        data.push(Sample::new(
+            vec!["young".into(), "high".into(), "yes".into()],
+            "yes".into(),
+        ));
     }
     for _ in 0..10 {
-        data.push(Sample::new(vec!["old".into(),   "low".into(),   "no".into()],  "no".into()));
+        data.push(Sample::new(
+            vec!["old".into(), "low".into(), "no".into()],
+            "no".into(),
+        ));
     }
     println!("Dataset: {} samples, 3 features, 2 classes", data.len());
 
@@ -461,7 +552,10 @@ fn lesson_6_cv_and_importance() {
 
     // --- OOB as free validation ---
     let oob = forest.oob_error(&data);
-    println!("\nRandom forest OOB error: {:.2}%  (≈ test error)", oob * 100.0);
+    println!(
+        "\nRandom forest OOB error: {:.2}%  (≈ test error)",
+        oob * 100.0
+    );
 
     println!();
 }

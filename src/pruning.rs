@@ -53,9 +53,7 @@ fn count_all_samples(node: &TreeNode) -> usize {
 fn count_leaves(node: &TreeNode) -> usize {
     match node {
         TreeNode::Leaf { .. } => 1,
-        TreeNode::Internal { children, .. } => {
-            children.iter().map(|(_, c)| count_leaves(c)).sum()
-        }
+        TreeNode::Internal { children, .. } => children.iter().map(|(_, c)| count_leaves(c)).sum(),
     }
 }
 
@@ -76,9 +74,10 @@ fn majority_from_leaves(node: &TreeNode) -> Label {
 fn collect_leaf_labels(node: &TreeNode) -> Vec<Label> {
     match node {
         TreeNode::Leaf { label, .. } => vec![label.clone()],
-        TreeNode::Internal { children, .. } => {
-            children.iter().flat_map(|(_, c)| collect_leaf_labels(c)).collect()
-        }
+        TreeNode::Internal { children, .. } => children
+            .iter()
+            .flat_map(|(_, c)| collect_leaf_labels(c))
+            .collect(),
     }
 }
 
@@ -146,11 +145,16 @@ fn compute_subtree_error_rate(node: &TreeNode, total_samples: usize) -> f64 {
 fn count_label_in_subtree(node: &TreeNode, label: &Label) -> usize {
     match node {
         TreeNode::Leaf { label: l, samples } => {
-            if l == label { *samples } else { 0 }
+            if l == label {
+                *samples
+            } else {
+                0
+            }
         }
-        TreeNode::Internal { children, .. } => {
-            children.iter().map(|(_, c)| count_label_in_subtree(c, label)).sum()
-        }
+        TreeNode::Internal { children, .. } => children
+            .iter()
+            .map(|(_, c)| count_label_in_subtree(c, label))
+            .sum(),
     }
 }
 
@@ -200,7 +204,13 @@ fn find_weakest_link(node: &TreeNode, total_samples: usize) -> (f64, Vec<usize>)
     let mut best_alpha = f64::INFINITY;
     let mut best_path = vec![];
 
-    find_weakest_link_recursive(node, total_samples, &mut vec![], &mut best_alpha, &mut best_path);
+    find_weakest_link_recursive(
+        node,
+        total_samples,
+        &mut vec![],
+        &mut best_alpha,
+        &mut best_path,
+    );
 
     (best_alpha, best_path)
 }
@@ -232,7 +242,10 @@ fn prune_at_path(node: &mut TreeNode, path: &[usize]) {
     if path.is_empty() {
         let majority = majority_from_leaves(node);
         let samples = count_all_samples(node);
-        *node = TreeNode::Leaf { label: majority, samples };
+        *node = TreeNode::Leaf {
+            label: majority,
+            samples,
+        };
         return;
     }
 
@@ -281,9 +294,14 @@ pub fn find_optimal_alpha(
 
     for fold in 0..k {
         let test_start = fold * fold_size;
-        let test_end = if fold == k - 1 { n } else { test_start + fold_size };
+        let test_end = if fold == k - 1 {
+            n
+        } else {
+            test_start + fold_size
+        };
 
-        let train: Vec<Sample> = indices.iter()
+        let train: Vec<Sample> = indices
+            .iter()
             .enumerate()
             .filter(|(i, _)| *i < test_start || *i >= test_end)
             .map(|(_, &idx)| samples[idx].clone())
@@ -307,7 +325,10 @@ pub fn find_optimal_alpha(
 
     // Find minimum CV error
     let min_error = cv_errors.iter().cloned().fold(f64::INFINITY, f64::min);
-    let best_idx = cv_errors.iter().position(|&e| (e - min_error).abs() < 1e-10).unwrap();
+    let best_idx = cv_errors
+        .iter()
+        .position(|&e| (e - min_error).abs() < 1e-10)
+        .unwrap();
     pruning.alphas[best_idx]
 }
 
@@ -325,7 +346,10 @@ fn accuracy_of_tree(tree: &DecisionTree, samples: &[&Sample]) -> f64 {
     if samples.is_empty() {
         return 0.0;
     }
-    let correct = samples.iter().filter(|s| tree.predict(s) == s.label).count();
+    let correct = samples
+        .iter()
+        .filter(|s| tree.predict(s) == s.label)
+        .count();
     correct as f64 / samples.len() as f64
 }
 
@@ -342,7 +366,9 @@ struct SimpleRng {
 
 impl SimpleRng {
     fn new(seed: u64) -> Self {
-        Self { state: if seed == 0 { 1 } else { seed } }
+        Self {
+            state: if seed == 0 { 1 } else { seed },
+        }
     }
 
     fn next_usize(&mut self, bound: usize) -> usize {
@@ -425,19 +451,28 @@ mod tests {
 
     #[test]
     fn test_count_leaves() {
-        let node = TreeNode::Leaf { label: "a".into(), samples: 5 };
+        let node = TreeNode::Leaf {
+            label: "a".into(),
+            samples: 5,
+        };
         assert_eq!(count_leaves(&node), 1);
     }
 
     #[test]
     fn test_count_all_samples() {
-        let node = TreeNode::Leaf { label: "x".into(), samples: 10 };
+        let node = TreeNode::Leaf {
+            label: "x".into(),
+            samples: 10,
+        };
         assert_eq!(count_all_samples(&node), 10);
     }
 
     #[test]
     fn test_majority_from_leaves() {
-        let node = TreeNode::Leaf { label: "pos".into(), samples: 3 };
+        let node = TreeNode::Leaf {
+            label: "pos".into(),
+            samples: 3,
+        };
         assert_eq!(majority_from_leaves(&node), "pos");
     }
 

@@ -83,7 +83,10 @@ impl DecisionTree {
     ) -> Self {
         let num_features = samples.first().map_or(0, |s| s.features.len());
         let root = Self::build_recursive(samples, num_features, criterion, 0);
-        DecisionTree { root, feature_names }
+        DecisionTree {
+            root,
+            feature_names,
+        }
     }
 
     #[allow(clippy::only_used_in_recursion)]
@@ -139,13 +142,19 @@ impl DecisionTree {
         let mut children = vec![];
         for (value, subset) in partitions {
             if subset.is_empty() {
-                children.push((value, TreeNode::Leaf {
-                    label: majority_label(samples),
-                    samples: 0,
-                }));
+                children.push((
+                    value,
+                    TreeNode::Leaf {
+                        label: majority_label(samples),
+                        samples: 0,
+                    },
+                ));
             } else {
                 let owned: Vec<Sample> = subset.into_iter().cloned().collect();
-                children.push((value, Self::build_recursive(&owned, num_features, criterion, depth + 1)));
+                children.push((
+                    value,
+                    Self::build_recursive(&owned, num_features, criterion, depth + 1),
+                ));
             }
         }
 
@@ -164,7 +173,11 @@ impl DecisionTree {
     fn predict_node(node: &TreeNode, sample: &Sample) -> Label {
         match node {
             TreeNode::Leaf { label, .. } => label.clone(),
-            TreeNode::Internal { feature_index, children, .. } => {
+            TreeNode::Internal {
+                feature_index,
+                children,
+                ..
+            } => {
                 let value = &sample.features[*feature_index];
                 for (v, child) in children {
                     if v == value {
@@ -221,7 +234,11 @@ fn node_depth(node: &TreeNode) -> usize {
     match node {
         TreeNode::Leaf { .. } => 0,
         TreeNode::Internal { children, .. } => {
-            1 + children.iter().map(|(_, c)| node_depth(c)).max().unwrap_or(0)
+            1 + children
+                .iter()
+                .map(|(_, c)| node_depth(c))
+                .max()
+                .unwrap_or(0)
         }
     }
 }
@@ -232,8 +249,13 @@ fn display_node(node: &TreeNode, indent: usize, s: &mut String, names: &[String]
         TreeNode::Leaf { label, samples } => {
             s.push_str(&format!("{}→ {} ({} samples)\n", pad, label, samples));
         }
-        TreeNode::Internal { feature_index, children, .. } => {
-            let name = names.get(*feature_index)
+        TreeNode::Internal {
+            feature_index,
+            children,
+            ..
+        } => {
+            let name = names
+                .get(*feature_index)
                 .cloned()
                 .unwrap_or_else(|| format!("feature_{}", feature_index));
             for (value, child) in children {
@@ -250,20 +272,62 @@ mod tests {
 
     fn make_dataset() -> Vec<Sample> {
         vec![
-            Sample::new(vec!["sunny".into(), "hot".into(), "high".into()], "no".into()),
-            Sample::new(vec!["sunny".into(), "hot".into(), "normal".into()], "no".into()),
-            Sample::new(vec!["overcast".into(), "hot".into(), "high".into()], "yes".into()),
-            Sample::new(vec!["rainy".into(), "mild".into(), "high".into()], "yes".into()),
-            Sample::new(vec!["rainy".into(), "cool".into(), "normal".into()], "yes".into()),
-            Sample::new(vec!["rainy".into(), "cool".into(), "normal".into()], "no".into()),
-            Sample::new(vec!["overcast".into(), "cool".into(), "normal".into()], "yes".into()),
-            Sample::new(vec!["sunny".into(), "mild".into(), "high".into()], "no".into()),
-            Sample::new(vec!["sunny".into(), "cool".into(), "normal".into()], "yes".into()),
-            Sample::new(vec!["rainy".into(), "mild".into(), "normal".into()], "yes".into()),
-            Sample::new(vec!["sunny".into(), "mild".into(), "normal".into()], "yes".into()),
-            Sample::new(vec!["overcast".into(), "mild".into(), "high".into()], "yes".into()),
-            Sample::new(vec!["overcast".into(), "hot".into(), "normal".into()], "yes".into()),
-            Sample::new(vec!["rainy".into(), "mild".into(), "high".into()], "no".into()),
+            Sample::new(
+                vec!["sunny".into(), "hot".into(), "high".into()],
+                "no".into(),
+            ),
+            Sample::new(
+                vec!["sunny".into(), "hot".into(), "normal".into()],
+                "no".into(),
+            ),
+            Sample::new(
+                vec!["overcast".into(), "hot".into(), "high".into()],
+                "yes".into(),
+            ),
+            Sample::new(
+                vec!["rainy".into(), "mild".into(), "high".into()],
+                "yes".into(),
+            ),
+            Sample::new(
+                vec!["rainy".into(), "cool".into(), "normal".into()],
+                "yes".into(),
+            ),
+            Sample::new(
+                vec!["rainy".into(), "cool".into(), "normal".into()],
+                "no".into(),
+            ),
+            Sample::new(
+                vec!["overcast".into(), "cool".into(), "normal".into()],
+                "yes".into(),
+            ),
+            Sample::new(
+                vec!["sunny".into(), "mild".into(), "high".into()],
+                "no".into(),
+            ),
+            Sample::new(
+                vec!["sunny".into(), "cool".into(), "normal".into()],
+                "yes".into(),
+            ),
+            Sample::new(
+                vec!["rainy".into(), "mild".into(), "normal".into()],
+                "yes".into(),
+            ),
+            Sample::new(
+                vec!["sunny".into(), "mild".into(), "normal".into()],
+                "yes".into(),
+            ),
+            Sample::new(
+                vec!["overcast".into(), "mild".into(), "high".into()],
+                "yes".into(),
+            ),
+            Sample::new(
+                vec!["overcast".into(), "hot".into(), "normal".into()],
+                "yes".into(),
+            ),
+            Sample::new(
+                vec!["rainy".into(), "mild".into(), "high".into()],
+                "no".into(),
+            ),
         ]
     }
 
@@ -289,8 +353,14 @@ mod tests {
             Sample::new(vec!["b".into()], "y".into()),
         ];
         let tree = DecisionTree::build(&data, SplitCriterion::InformationGain);
-        assert_eq!(tree.predict(&Sample::new(vec!["a".into()], "x".into())), "x");
-        assert_eq!(tree.predict(&Sample::new(vec!["b".into()], "y".into())), "y");
+        assert_eq!(
+            tree.predict(&Sample::new(vec!["a".into()], "x".into())),
+            "x"
+        );
+        assert_eq!(
+            tree.predict(&Sample::new(vec!["b".into()], "y".into())),
+            "y"
+        );
     }
 
     #[test]
@@ -308,7 +378,10 @@ mod tests {
         let data = make_dataset();
         let tree = DecisionTree::build(&data, SplitCriterion::InformationGain);
         // Overcast should always predict yes
-        let overcast_sample = Sample::new(vec!["overcast".into(), "hot".into(), "high".into()], "".into());
+        let overcast_sample = Sample::new(
+            vec!["overcast".into(), "hot".into(), "high".into()],
+            "".into(),
+        );
         assert_eq!(tree.predict(&overcast_sample), "yes");
     }
 
@@ -321,7 +394,11 @@ mod tests {
             SplitCriterion::Gini,
         );
         let display = tree.display();
-        assert!(display.contains("outlook") || display.contains("temperature") || display.contains("humidity"));
+        assert!(
+            display.contains("outlook")
+                || display.contains("temperature")
+                || display.contains("humidity")
+        );
     }
 
     #[test]
@@ -340,6 +417,9 @@ mod tests {
             Sample::new(vec!["no".into()], "neg".into()),
         ];
         let tree = DecisionTree::build(&data, SplitCriterion::InformationGain);
-        assert_eq!(tree.predict(&Sample::new(vec!["yes".into()], "".into())), "pos");
+        assert_eq!(
+            tree.predict(&Sample::new(vec!["yes".into()], "".into())),
+            "pos"
+        );
     }
 }

@@ -25,10 +25,7 @@ fn prune_node(node: &mut TreeNode, validation: &[Sample]) {
         // Evaluate: would replacing this node with a leaf improve accuracy?
         let current_correct = count_correct(node, validation);
         let majority = majority_label_node(node);
-        let pruned_correct = validation
-            .iter()
-            .filter(|s| s.label == majority)
-            .count();
+        let pruned_correct = validation.iter().filter(|s| s.label == majority).count();
 
         if pruned_correct >= current_correct {
             // Replace with leaf
@@ -43,14 +40,21 @@ fn prune_node(node: &mut TreeNode, validation: &[Sample]) {
 
 /// Count correct predictions for a subtree.
 fn count_correct(node: &TreeNode, samples: &[Sample]) -> usize {
-    samples.iter().filter(|s| predict_node(node, s) == s.label).count()
+    samples
+        .iter()
+        .filter(|s| predict_node(node, s) == s.label)
+        .count()
 }
 
 /// Predict using a subtree node.
 fn predict_node(node: &TreeNode, sample: &Sample) -> Label {
     match node {
         TreeNode::Leaf { label, .. } => label.clone(),
-        TreeNode::Internal { feature_index, children, .. } => {
+        TreeNode::Internal {
+            feature_index,
+            children,
+            ..
+        } => {
             let value = &sample.features[*feature_index];
             for (v, child) in children {
                 if v == value {
@@ -88,9 +92,10 @@ fn majority_label_node(node: &TreeNode) -> Label {
 fn collect_leaf_labels(node: &TreeNode) -> Vec<Label> {
     match node {
         TreeNode::Leaf { label, .. } => vec![label.clone()],
-        TreeNode::Internal { children, .. } => {
-            children.iter().flat_map(|(_, c)| collect_leaf_labels(c)).collect()
-        }
+        TreeNode::Internal { children, .. } => children
+            .iter()
+            .flat_map(|(_, c)| collect_leaf_labels(c))
+            .collect(),
     }
 }
 
@@ -121,7 +126,9 @@ pub fn cost_complexity_alpha(node: &TreeNode, total_samples: usize) -> f64 {
 fn count_leaves_node(node: &TreeNode) -> usize {
     match node {
         TreeNode::Leaf { .. } => 1,
-        TreeNode::Internal { children, .. } => children.iter().map(|(_, c)| count_leaves_node(c)).sum(),
+        TreeNode::Internal { children, .. } => {
+            children.iter().map(|(_, c)| count_leaves_node(c)).sum()
+        }
     }
 }
 
@@ -178,18 +185,27 @@ mod tests {
         let val = train.clone();
         let tree = DecisionTree::build(&train, SplitCriterion::InformationGain);
         let pruned = reduced_error_prune(&tree, &val);
-        assert_eq!(pruned.predict(&Sample::new(vec!["a".into()], "".into())), "x");
+        assert_eq!(
+            pruned.predict(&Sample::new(vec!["a".into()], "".into())),
+            "x"
+        );
     }
 
     #[test]
     fn test_collect_leaf_labels() {
-        let node = TreeNode::Leaf { label: "a".into(), samples: 5 };
+        let node = TreeNode::Leaf {
+            label: "a".into(),
+            samples: 5,
+        };
         assert_eq!(collect_leaf_labels(&node), vec!["a"]);
     }
 
     #[test]
     fn test_count_samples() {
-        let node = TreeNode::Leaf { label: "x".into(), samples: 10 };
+        let node = TreeNode::Leaf {
+            label: "x".into(),
+            samples: 10,
+        };
         assert_eq!(count_samples(&node), 10);
     }
 }

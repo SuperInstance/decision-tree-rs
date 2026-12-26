@@ -67,7 +67,9 @@ struct Rng {
 
 impl Rng {
     fn new(seed: u64) -> Self {
-        Self { state: if seed == 0 { 1 } else { seed } }
+        Self {
+            state: if seed == 0 { 1 } else { seed },
+        }
     }
 
     fn next_u64(&mut self) -> u64 {
@@ -117,9 +119,7 @@ impl RandomForest {
             }
 
             // OOB indices
-            let oob: Vec<usize> = (0..n_samples)
-                .filter(|&i| !in_bag[i])
-                .collect();
+            let oob: Vec<usize> = (0..n_samples).filter(|&i| !in_bag[i]).collect();
 
             // Create bootstrap dataset
             let bootstrap_samples: Vec<Sample> = bootstrap_indices
@@ -183,7 +183,8 @@ impl RandomForest {
 
         for (i, sample) in samples.iter().enumerate() {
             // Find trees where this sample is OOB
-            let oob_trees: Vec<&DecisionTree> = self.trees
+            let oob_trees: Vec<&DecisionTree> = self
+                .trees
                 .iter()
                 .zip(self.oob_indices.iter())
                 .filter(|(_, oob)| oob.contains(&i))
@@ -212,7 +213,11 @@ impl RandomForest {
             total += 1;
         }
 
-        if total == 0 { 0.0 } else { errors as f64 / total as f64 }
+        if total == 0 {
+            0.0
+        } else {
+            errors as f64 / total as f64
+        }
     }
 
     /// Compute accuracy on a test set.
@@ -220,7 +225,8 @@ impl RandomForest {
         if samples.is_empty() {
             return 0.0;
         }
-        let correct = samples.iter()
+        let correct = samples
+            .iter()
             .filter(|s| self.predict(s) == s.label)
             .count();
         correct as f64 / samples.len() as f64
@@ -252,7 +258,12 @@ impl RandomForest {
 }
 
 fn collect_feature_importance(node: &crate::tree::TreeNode, importance: &mut [f64]) {
-    if let crate::tree::TreeNode::Internal { feature_index, children, .. } = node {
+    if let crate::tree::TreeNode::Internal {
+        feature_index,
+        children,
+        ..
+    } = node
+    {
         if *feature_index < importance.len() {
             importance[*feature_index] += 1.0;
         }
@@ -275,10 +286,14 @@ fn select_features(rng: &mut Rng, n_features: usize, max_features: usize) -> Vec
 
 /// Create samples with only the selected features.
 fn subsample_features(samples: &[Sample], features: &[usize]) -> Vec<Sample> {
-    samples.iter().map(|s| {
-        let new_features: Vec<String> = features.iter().map(|&i| s.features[i].clone()).collect();
-        Sample::new(new_features, s.label.clone())
-    }).collect()
+    samples
+        .iter()
+        .map(|s| {
+            let new_features: Vec<String> =
+                features.iter().map(|&i| s.features[i].clone()).collect();
+            Sample::new(new_features, s.label.clone())
+        })
+        .collect()
 }
 
 /// Generate a bootstrap sample (with replacement).
@@ -296,7 +311,10 @@ pub fn bagging_predict(trees: &[DecisionTree], sample: &Sample) -> Label {
     for tree in trees {
         *votes.entry(tree.predict(sample)).or_insert(0usize) += 1;
     }
-    votes.into_iter().max_by_key(|&(_, c)| c).map(|(l, _)| l)
+    votes
+        .into_iter()
+        .max_by_key(|&(_, c)| c)
+        .map(|(l, _)| l)
         .unwrap_or_else(|| "unknown".to_string())
 }
 

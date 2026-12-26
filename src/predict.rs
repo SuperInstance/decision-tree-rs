@@ -54,7 +54,11 @@ impl ConfusionMatrix {
 
     /// Precision for a given class.
     pub fn precision(&self, class: &str) -> f64 {
-        let tp = self.matrix.get(&(class.to_string(), class.to_string())).copied().unwrap_or(0);
+        let tp = self
+            .matrix
+            .get(&(class.to_string(), class.to_string()))
+            .copied()
+            .unwrap_or(0);
         let predicted_pos: usize = self
             .matrix
             .iter()
@@ -70,7 +74,11 @@ impl ConfusionMatrix {
 
     /// Recall for a given class.
     pub fn recall(&self, class: &str) -> f64 {
-        let tp = self.matrix.get(&(class.to_string(), class.to_string())).copied().unwrap_or(0);
+        let tp = self
+            .matrix
+            .get(&(class.to_string(), class.to_string()))
+            .copied()
+            .unwrap_or(0);
         let actual_pos: usize = self
             .matrix
             .iter()
@@ -127,7 +135,11 @@ pub fn cross_validate(samples: &[Sample], k: usize, criterion: crate::tree::Spli
 
     for fold in 0..k {
         let test_start = fold * fold_size;
-        let test_end = if fold == k - 1 { samples.len() } else { test_start + fold_size };
+        let test_end = if fold == k - 1 {
+            samples.len()
+        } else {
+            test_start + fold_size
+        };
 
         let train: Vec<Sample> = samples
             .iter()
@@ -202,8 +214,18 @@ mod tests {
 
     #[test]
     fn test_precision_recall() {
-        let actual = vec!["pos".to_string(), "pos".to_string(), "neg".to_string(), "neg".to_string()];
-        let predicted = vec!["pos".to_string(), "neg".to_string(), "neg".to_string(), "neg".to_string()];
+        let actual = vec![
+            "pos".to_string(),
+            "pos".to_string(),
+            "neg".to_string(),
+            "neg".to_string(),
+        ];
+        let predicted = vec![
+            "pos".to_string(),
+            "neg".to_string(),
+            "neg".to_string(),
+            "neg".to_string(),
+        ];
         let cm = ConfusionMatrix::new(&actual, &predicted);
         assert!((cm.precision("neg") - 2.0 / 3.0).abs() < 1e-10);
         assert!((cm.recall("neg") - 1.0).abs() < 1e-10);
@@ -226,7 +248,11 @@ mod tests {
             data.push(Sample::new(vec!["b".into()], "neg".into()));
         }
         let cv_acc = cross_validate(&data, 5, SplitCriterion::InformationGain);
-        assert!((cv_acc - 1.0).abs() < 1e-10, "Should get 100% on this separable data, got {}", cv_acc);
+        assert!(
+            (cv_acc - 1.0).abs() < 1e-10,
+            "Should get 100% on this separable data, got {}",
+            cv_acc
+        );
     }
 
     #[test]

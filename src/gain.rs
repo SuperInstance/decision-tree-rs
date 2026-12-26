@@ -18,7 +18,11 @@ pub fn entropy(labels: &[Label]) -> f64 {
         .values()
         .map(|&c| {
             let p = c as f64 / n;
-            if p > 0.0 { -p * p.log2() } else { 0.0 }
+            if p > 0.0 {
+                -p * p.log2()
+            } else {
+                0.0
+            }
         })
         .sum()
 }
@@ -97,14 +101,22 @@ mod tests {
     fn test_entropy_uniform() {
         let labels: Vec<Label> = vec!["a".into(), "b".into()];
         let e = entropy(&labels);
-        assert!((e - 1.0).abs() < 1e-10, "Entropy of uniform binary should be 1.0, got {}", e);
+        assert!(
+            (e - 1.0).abs() < 1e-10,
+            "Entropy of uniform binary should be 1.0, got {}",
+            e
+        );
     }
 
     #[test]
     fn test_entropy_pure() {
         let labels: Vec<Label> = vec!["a".into(), "a".into()];
         let e = entropy(&labels);
-        assert!(e.abs() < 1e-10, "Entropy of pure set should be 0.0, got {}", e);
+        assert!(
+            e.abs() < 1e-10,
+            "Entropy of pure set should be 0.0, got {}",
+            e
+        );
     }
 
     #[test]
@@ -147,7 +159,10 @@ mod tests {
             Sample::new(vec!["a".into()], "y".into()),
         ];
         let ig = information_gain(&samples, 0);
-        assert!(ig.abs() < 1e-10, "No information gain when split doesn't help");
+        assert!(
+            ig.abs() < 1e-10,
+            "No information gain when split doesn't help"
+        );
     }
 
     #[test]

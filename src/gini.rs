@@ -79,7 +79,9 @@ pub fn best_split_gini(samples: &[Sample], num_features: usize) -> Option<usize>
 
 /// Compute all Gini gains for all features.
 pub fn all_gini_gains(samples: &[Sample], num_features: usize) -> Vec<(usize, f64)> {
-    (0..num_features).map(|i| (i, gini_gain(samples, i))).collect()
+    (0..num_features)
+        .map(|i| (i, gini_gain(samples, i)))
+        .collect()
 }
 
 #[cfg(test)]
@@ -131,7 +133,11 @@ mod tests {
             Sample::new(vec!["b".into()], "y".into()),
         ];
         let gg = gini_gain(&samples, 0);
-        assert!(gg > 0.4, "Perfect split should have high Gini gain, got {}", gg);
+        assert!(
+            gg > 0.4,
+            "Perfect split should have high Gini gain, got {}",
+            gg
+        );
     }
 
     #[test]
