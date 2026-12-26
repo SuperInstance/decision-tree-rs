@@ -5,7 +5,7 @@
 //! - Find the optimal alpha via cross-validation
 //! - Prune the tree to the optimal size
 
-use crate::tree::{DecisionTree, Label, Sample, TreeNode};
+use crate::tree::{node_majority, DecisionTree, Label, Sample, TreeNode};
 
 /// Result of cost-complexity pruning analysis.
 #[derive(Debug, Clone)]
@@ -16,27 +16,6 @@ pub struct PruningResult {
     pub leaf_counts: Vec<usize>,
     /// The pruned trees at each alpha level.
     pub trees: Vec<DecisionTree>,
-}
-
-/// Compute the impurity of a node using Gini impurity.
-#[allow(dead_code)]
-fn node_impurity(node: &TreeNode) -> f64 {
-    match node {
-        TreeNode::Leaf { .. } => 0.0, // Leaves are pure by definition in this model
-        TreeNode::Internal { children, .. } => {
-            let total: usize = children.iter().map(|(_, c)| count_all_samples(c)).sum();
-            if total == 0 {
-                return 0.0;
-            }
-            let mut impurity = 0.0;
-            for (_, child) in children {
-                let n = count_all_samples(child);
-                let weight = n as f64 / total as f64;
-                impurity += weight * node_impurity(child);
-            }
-            impurity
-        }
-    }
 }
 
 /// Count total samples in a subtree.
@@ -53,104 +32,36 @@ fn count_all_samples(node: &TreeNode) -> usize {
 fn count_leaves(node: &TreeNode) -> usize {
     match node {
         TreeNode::Leaf { .. } => 1,
-        TreeNode::Internal { children, .. } => {
-            children.iter().map(|(_, c)| count_leaves(c)).sum()
-        }
+        TreeNode::Internal { children, .. } => children.iter().map(|(_, c)| count_leaves(c)).sum(),
     }
 }
 
-/// Get the majority label from leaf nodes.
-fn majority_from_leaves(node: &TreeNode) -> Label {
-    let labels = collect_leaf_labels(node);
-    let mut counts = std::collections::HashMap::new();
-    for l in &labels {
-        *counts.entry(l.as_str()).or_insert(0usize) += 1;
-    }
-    counts
-        .into_iter()
-        .max_by_key(|&(_, c)| c)
-        .map(|(l, _)| l.to_string())
-        .unwrap_or_else(|| "unknown".to_string())
-}
-
-fn collect_leaf_labels(node: &TreeNode) -> Vec<Label> {
-    match node {
-        TreeNode::Leaf { label, .. } => vec![label.clone()],
-        TreeNode::Internal { children, .. } => {
-            children.iter().flat_map(|(_, c)| collect_leaf_labels(c)).collect()
-        }
-    }
-}
-
-/// Compute the effective alpha for a subtree: the value of alpha at which
-/// the cost-complexity of the subtree equals the cost-complexity of a leaf.
-///
-/// alpha_t = (R(t) - R(T_t)) / (|leaves(T_t)| - 1)
-/// where R(t) is the error rate at node t, R(T_t) is the error rate of the subtree.
-fn effective_alpha(node: &TreeNode, total_samples: usize) -> f64 {
+/// (R(t) - R(T_t)) / (leaves - 1). A tree stores one label and a count per
+/// leaf, so each leaf is taken to be pure: R(T_t) is 0 and R(t) is the share
+/// of all samples under `t` that are not in its majority class.
+pub(crate) fn effective_alpha(node: &TreeNode, total_samples: usize) -> f64 {
     let n_leaves = count_leaves(node);
     if n_leaves <= 1 || total_samples == 0 {
         return f64::INFINITY;
     }
-
-    let r_leaf = compute_leaf_error_rate(node, total_samples);
-    let r_subtree = compute_subtree_error_rate(node, total_samples);
-
-    let denominator = (n_leaves - 1) as f64;
-    if denominator.abs() < 1e-15 {
-        return f64::INFINITY;
-    }
-
-    (r_leaf - r_subtree) / denominator
-}
-
-/// Error rate if we replaced the subtree with a leaf.
-fn compute_leaf_error_rate(node: &TreeNode, total_samples: usize) -> f64 {
-    let n = count_all_samples(node) as f64;
-    if total_samples == 0 || n == 0.0 {
-        return 0.0;
-    }
-    // Misclassification rate if we predict the majority class
-    let majority = majority_from_leaves(node);
-    let correct = count_label_in_subtree(node, &majority);
-    1.0 - (correct as f64 / n)
-}
-
-/// Error rate of the subtree (weighted sum of leaf error rates).
-fn compute_subtree_error_rate(node: &TreeNode, total_samples: usize) -> f64 {
-    match node {
-        TreeNode::Leaf { label, samples } => {
-            if total_samples == 0 {
-                return 0.0;
-            }
-            // A leaf always predicts its label, so error = 0 for training data
-            let _ = (label, samples);
-            0.0
-        }
-        TreeNode::Internal { children, .. } => {
-            let n_total = count_all_samples(node) as f64;
-            if n_total == 0.0 {
-                return 0.0;
-            }
-            let mut error = 0.0;
-            for (_, child) in children {
-                let n_child = count_all_samples(child) as f64;
-                let weight = n_child / n_total;
-                error += weight * compute_subtree_error_rate(child, total_samples);
-            }
-            error
-        }
-    }
+    let majority = node_majority(node);
+    let wrong = count_all_samples(node) - count_label_in_subtree(node, &majority);
+    wrong as f64 / total_samples as f64 / (n_leaves - 1) as f64
 }
 
 fn count_label_in_subtree(node: &TreeNode, label: &Label) -> usize {
     match node {
         TreeNode::Leaf { label: l, samples } => {
-            if l == label { *samples } else { 0 }
+            if l == label {
+                *samples
+            } else {
+                0
+            }
         }
-        TreeNode::Internal { children, .. } => {
-            children.iter().map(|(_, c)| count_label_in_subtree(c, label)).sum()
-        }
+        TreeNode::Internal { children, .. } => children
+            .iter()
+            .map(|(_, c)| count_label_in_subtree(c, label))
+            .sum(),
     }
 }
 
@@ -200,7 +111,13 @@ fn find_weakest_link(node: &TreeNode, total_samples: usize) -> (f64, Vec<usize>)
     let mut best_alpha = f64::INFINITY;
     let mut best_path = vec![];
 
-    find_weakest_link_recursive(node, total_samples, &mut vec![], &mut best_alpha, &mut best_path);
+    find_weakest_link_recursive(
+        node,
+        total_samples,
+        &mut vec![],
+        &mut best_alpha,
+        &mut best_path,
+    );
 
     (best_alpha, best_path)
 }
@@ -230,9 +147,12 @@ fn find_weakest_link_recursive(
 /// Prune the subtree at the given path, replacing it with a leaf.
 fn prune_at_path(node: &mut TreeNode, path: &[usize]) {
     if path.is_empty() {
-        let majority = majority_from_leaves(node);
+        let majority = node_majority(node);
         let samples = count_all_samples(node);
-        *node = TreeNode::Leaf { label: majority, samples };
+        *node = TreeNode::Leaf {
+            label: majority,
+            samples,
+        };
         return;
     }
 
@@ -254,7 +174,7 @@ pub fn find_optimal_alpha(
     seed: u64,
 ) -> f64 {
     let n = samples.len();
-    if n == 0 || k == 0 {
+    if n == 0 || k < 2 || k > n {
         return 0.0;
     }
 
@@ -281,9 +201,14 @@ pub fn find_optimal_alpha(
 
     for fold in 0..k {
         let test_start = fold * fold_size;
-        let test_end = if fold == k - 1 { n } else { test_start + fold_size };
+        let test_end = if fold == k - 1 {
+            n
+        } else {
+            test_start + fold_size
+        };
 
-        let train: Vec<Sample> = indices.iter()
+        let train: Vec<Sample> = indices
+            .iter()
             .enumerate()
             .filter(|(i, _)| *i < test_start || *i >= test_end)
             .map(|(_, &idx)| samples[idx].clone())
@@ -307,7 +232,10 @@ pub fn find_optimal_alpha(
 
     // Find minimum CV error
     let min_error = cv_errors.iter().cloned().fold(f64::INFINITY, f64::min);
-    let best_idx = cv_errors.iter().position(|&e| (e - min_error).abs() < 1e-10).unwrap();
+    let best_idx = cv_errors
+        .iter()
+        .position(|&e| (e - min_error).abs() < 1e-10)
+        .unwrap();
     pruning.alphas[best_idx]
 }
 
@@ -325,7 +253,10 @@ fn accuracy_of_tree(tree: &DecisionTree, samples: &[&Sample]) -> f64 {
     if samples.is_empty() {
         return 0.0;
     }
-    let correct = samples.iter().filter(|s| tree.predict(s) == s.label).count();
+    let correct = samples
+        .iter()
+        .filter(|s| tree.predict(s) == s.label)
+        .count();
     correct as f64 / samples.len() as f64
 }
 
@@ -342,7 +273,9 @@ struct SimpleRng {
 
 impl SimpleRng {
     fn new(seed: u64) -> Self {
-        Self { state: if seed == 0 { 1 } else { seed } }
+        Self {
+            state: if seed == 0 { 1 } else { seed },
+        }
     }
 
     fn next_usize(&mut self, bound: usize) -> usize {
@@ -379,7 +312,7 @@ mod tests {
         let tree = DecisionTree::build(&data, SplitCriterion::Gini);
         let result = cost_complexity_prune(&tree);
         assert!(!result.alphas.is_empty());
-        assert!(result.trees.len() >= 1);
+        assert!(!result.trees.is_empty());
         // Each step should reduce or maintain leaf count
         for i in 1..result.leaf_counts.len() {
             assert!(result.leaf_counts[i] <= result.leaf_counts[i - 1]);
@@ -425,20 +358,29 @@ mod tests {
 
     #[test]
     fn test_count_leaves() {
-        let node = TreeNode::Leaf { label: "a".into(), samples: 5 };
+        let node = TreeNode::Leaf {
+            label: "a".into(),
+            samples: 5,
+        };
         assert_eq!(count_leaves(&node), 1);
     }
 
     #[test]
     fn test_count_all_samples() {
-        let node = TreeNode::Leaf { label: "x".into(), samples: 10 };
+        let node = TreeNode::Leaf {
+            label: "x".into(),
+            samples: 10,
+        };
         assert_eq!(count_all_samples(&node), 10);
     }
 
     #[test]
     fn test_majority_from_leaves() {
-        let node = TreeNode::Leaf { label: "pos".into(), samples: 3 };
-        assert_eq!(majority_from_leaves(&node), "pos");
+        let node = TreeNode::Leaf {
+            label: "pos".into(),
+            samples: 3,
+        };
+        assert_eq!(node_majority(&node), "pos");
     }
 
     #[test]
