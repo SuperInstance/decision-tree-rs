@@ -12,6 +12,7 @@
 //! - [`predict`] — Prediction and evaluation
 //! - [`random_forest`] — Random forest ensemble classifier
 
+#![forbid(unsafe_code)]
 pub mod gain;
 pub mod gini;
 pub mod predict;
